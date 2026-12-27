@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "eln_map"
 version = "1.0.0"
-requires-python = ">= 3.12"
+requires-python = ">= 3.14"
 description = "Create static and dynamic maps from a list of locations."
 license = "MIT"
 readme = "README.md"
@@ -14,8 +14,9 @@ classifiers = [
     "Operating System :: POSIX :: Linux"
 ]
 dependencies = [
-    "geopandas",
-    "matplotlib"
+    "geopandas>=1.2",
+    "jinja2>=3.1",
+    "matplotlib>=3.11"
 ]
 
 [project.urls]

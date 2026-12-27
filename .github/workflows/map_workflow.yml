@@ -2,32 +2,69 @@ name: Create ELN Map
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   create-map:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          check-latest: true
+          python-version-file: ".tool-versions"
           cache: "pip"
-          python-version: "3.13"
-      - name: Install dependencies, get prerequisites and run script
-        run: |
-          pip    install --upgrade pip
-          pip    install --no-warn-script-location .
-          bash   download_prerequistes.sh
-          python generate_map.py
-          python generate_map.py germany
-          python generate_map.py nogermany
-      - name: Release Map
-        uses: "softprops/action-gh-release@v2"
-        if: startsWith(github.ref, 'refs/tags/')
+          cache-dependency-path: "requirements.txt"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Restore font and geographical data
+        id: geodata
+        uses: actions/cache@v6
         with:
-          token: "${{ secrets.GITHUB_TOKEN }}"
+          path: |
+            data/*.geojson
+            data/*.ttf
+          key: geodata-${{ hashFiles('download_prerequistes.sh') }}
+      - name: Download font and geographical data
+        if: steps.geodata.outputs.cache-hit != 'true'
+        run: sh download_prerequistes.sh
+      - name: Check the script of the dynamic map
+        run: node --check templates/map.js
+      - name: Generate maps
+        run: python generate_map.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: maps
+          path: |
+            germany.svg
+            restofeur.svg
+            europe.svg
+            map.html
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: create-map
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # needed to create the release
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: maps
+      - name: Release Map
+        uses: softprops/action-gh-release@v3
+        with:
+          fail_on_unmatched_files: true
           files: |
             germany.svg
             restofeur.svg

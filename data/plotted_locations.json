@@ -1,5 +1,19 @@
 [
   {
+    "common_name": "Brisbane",
+    "id_name": "Brisbane",
+    "stage": "Trial",
+    "num_users": 1,
+    "country_code": "AU"
+  },
+  {
+    "common_name": "Vienna",
+    "id_name": "Vienna",
+    "stage": "Production",
+    "num_users": 1,
+    "country_code": "AT"
+  },
+  {
     "common_name": "Taizhou",
     "id_name": "Taizhou",
     "stage": "Production",
@@ -45,6 +59,13 @@
     "common_name": "Paris",
     "id_name": "Paris",
     "stage": "Contacted",
+    "num_users": 1,
+    "country_code": "FR"
+  },
+  {
+    "common_name": "Clermont-Ferrand",
+    "id_name": "Puy-de-Dôme",
+    "stage": "Trial",
     "num_users": 1,
     "country_code": "FR"
   },
@@ -105,10 +126,17 @@
     "country_code": "DE"
   },
   {
+    "common_name": "Clausthal",
+    "id_name": "Goslar",
+    "stage": "Production",
+    "num_users": 1,
+    "country_code": "DE"
+  },
+  {
     "common_name": "Cologne",
     "id_name": "Köln, Kreisfreie Stadt",
     "stage": "Production",
-    "num_users": 2,
+    "num_users": 3,
     "country_code": "DE"
   },
   {
@@ -129,7 +157,7 @@
     "common_name": "Dresden",
     "id_name": "Dresden, Kreisfreie Stadt",
     "stage": "Production",
-    "num_users": 2,
+    "num_users": 3,
     "country_code": "DE"
   },
   {
@@ -149,7 +177,7 @@
   {
     "common_name": "Frankfurt",
     "id_name": "Frankfurt am Main, Kreisfreie Stadt",
-    "stage": "Contacted",
+    "stage": "Production",
     "num_users": 1,
     "country_code": "DE"
   },
@@ -157,6 +185,13 @@
     "common_name": "Freiburg",
     "id_name": "Freiburg im Breisgau, Stadtkreis",
     "stage": "Production",
+    "num_users": 2,
+    "country_code": "DE"
+  },
+  {
+    "common_name": "Forchheim",
+    "id_name": "Forchheim",
+    "stage": "Trial",
     "num_users": 1,
     "country_code": "DE"
   },
@@ -213,7 +248,7 @@
     "common_name": "Jena",
     "id_name": "Jena, Kreisfreie Stadt",
     "stage": "Production",
-    "num_users": 1,
+    "num_users": 2,
     "country_code": "DE"
   },
   {
@@ -227,7 +262,7 @@
     "common_name": "Kaiserslautern",
     "id_name": "Kaiserslautern, Kreisfreie Stadt",
     "stage": "Production",
-    "num_users": 1,
+    "num_users": 2,
     "country_code": "DE"
   },
   {
@@ -255,7 +290,7 @@
     "common_name": "Leipzig",
     "id_name": "Leipzig",
     "stage": "Production",
-    "num_users": 3,
+    "num_users": 5,
     "country_code": "DE"
   },
   {
@@ -310,8 +345,8 @@
   {
     "common_name": "Potsdam",
     "id_name": "Potsdam, Kreisfreie Stadt",
-    "stage": "Contacted",
-    "num_users": 1,
+    "stage": "Production",
+    "num_users": 2,
     "country_code": "DE"
   },
   {
@@ -378,6 +413,20 @@
     "country_code": "DE"
   },
   {
+    "common_name": "Bremen",
+    "id_name": "Bremen, Kreisfreie Stadt",
+    "stage": "Trial",
+    "num_users": 1,
+    "country_code": "DE"
+  },
+  {
+    "common_name": "Landau",
+    "id_name": "Landau in der Pfalz, Kreisfreie Stadt",
+    "stage": "Production",
+    "num_users": 1,
+    "country_code": "DE"
+  },
+  {
     "common_name": "Vilnius",
     "id_name": "Vilnius",
     "stage": "Production",
@@ -386,9 +435,9 @@
   },
   {
     "common_name": "Amsterdam",
-    "id_name": "Arnhem/Nijmegen",
-    "stage": "Contacted",
-    "num_users": 1,
+    "id_name": "Groot-Amsterdam",
+    "stage": "Trial",
+    "num_users": 2,
     "country_code": "NL"
   },
   {
@@ -420,9 +469,16 @@
     "country_code": "NL"
   },
   {
+    "common_name": "Venlo",
+    "id_name": "Noord-Limburg",
+    "stage": "Trial",
+    "num_users": 1,
+    "country_code": "NL"
+  },
+  {
     "common_name": "Waitako",
     "id_name": "Hamilton3",
-    "stage": "Trial",
+    "stage": "Production",
     "num_users": 1,
     "country_code": "NZ"
   },
@@ -457,7 +513,7 @@
   {
     "common_name": "Geneva",
     "id_name": "Genève",
-    "stage": "Contacted",
+    "stage": "Production",
     "num_users": 1,
     "country_code": "CH"
   },
@@ -483,6 +539,13 @@
     "country_code": "CH"
   },
   {
+    "common_name": "Windisch",
+    "id_name": "Aargau",
+    "stage": "Production",
+    "num_users": 1,
+    "country_code": "CH"
+  },
+  {
     "common_name": "Cork",
     "id_name": "Cork",
     "stage": "Production",
@@ -499,7 +562,7 @@
   {
     "common_name": "Bologna",
     "id_name": "Bologna",
-    "stage": "Trial",
+    "stage": "Production",
     "num_users": 1,
     "country_code": "IT"
   },
@@ -509,6 +572,27 @@
     "stage": "Production",
     "num_users": 1,
     "country_code": "IT"
+  },
+  {
+    "common_name": "Padova",
+    "id_name": "Padova",
+    "stage": "Production",
+    "num_users": 1,
+    "country_code": "IT"
+  },
+  {
+    "common_name": "Camerino",
+    "id_name": "Macerata",
+    "stage": "Trial",
+    "num_users": 1,
+    "country_code": "IT"
+  },
+  {
+    "common_name": "Mumbai",
+    "id_name": "Mumbai",
+    "stage": "Production",
+    "num_users": 1,
+    "country_code": "IN"
   },
   {
     "common_name": "Chennai",
@@ -532,17 +616,31 @@
     "country_code": "IN"
   },
   {
+    "common_name": "Kolkata",
+    "id_name": "Calcutta",
+    "stage": "Trial",
+    "num_users": 1,
+    "country_code": "IN"
+  },
+  {
+    "common_name": "Bergen",
+    "id_name": "Bergen",
+    "stage": "Production",
+    "num_users": 1,
+    "country_code": "NO"
+  },
+  {
     "common_name": "Ljubljana",
     "id_name": "Ljubljana",
     "stage": "Contacted",
     "num_users": 2,
-    "country_code": "SL"
+    "country_code": "SI"
   },
   {
     "common_name": "Singapore",
     "id_name": "Singapore",
-    "stage": "Contacted",
-    "num_users": 1,
+    "stage": "Production",
+    "num_users": 2,
     "country_code": "SG"
   },
   {
@@ -555,6 +653,13 @@
   {
     "common_name": "Newcastle upon Tyne",
     "id_name": "Tyneside",
+    "stage": "Trial",
+    "num_users": 1,
+    "country_code": "UK"
+  },
+  {
+    "common_name": "Bath",
+    "id_name": "Bath and North East Somerset, North Somerset and South Gloucestershire",
     "stage": "Trial",
     "num_users": 1,
     "country_code": "UK"
@@ -607,5 +712,33 @@
     "stage": "Contacted",
     "num_users": 1,
     "country_code": "US"
+  },
+  {
+    "common_name": "Cold Spring Harbor",
+    "id_name": "Stamford",
+    "stage": "Production",
+    "num_users": 1,
+    "country_code": "US"
+  },
+  {
+    "common_name": "New York",
+    "id_name": "New York",
+    "stage": "Production",
+    "num_users": 1,
+    "country_code": "US"
+  },
+  {
+    "common_name": "Al Ain",
+    "id_name": "Al Ayn",
+    "stage": "Trial",
+    "num_users": 1,
+    "country_code": "AE"
+  },
+  {
+    "common_name": "Leuven",
+    "id_name": "Arr. Leuven",
+    "stage": "Trial",
+    "num_users": 1,
+    "country_code": "BE"
   }
 ]

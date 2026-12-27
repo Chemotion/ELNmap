@@ -1,234 +1,287 @@
+"""Draw maps of Chemotion ELN instances from data/plotted_locations.json.
+
+usage: python generate_map.py [europe|germany|nogermany|interactive ...]
+
+Without arguments, all four maps are generated.
+"""
+import argparse
+import json
+import math
 from pathlib import Path
-from matplotlib.colors import rgb2hex
-from matplotlib.patches import Circle
-import matplotlib.pyplot as plt
-import pandas as pd
+
 import geopandas as gpd
-import sys
+import matplotlib
+import numpy as np
+import pandas as pd
+from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from markupsafe import Markup
+from matplotlib.font_manager import FontProperties
+from matplotlib.lines import Line2D
+from shapely.geometry import MultiPolygon, box
 
-# no need to change unless changes in apprearance are required. Please know what you are doing.
-# static map only for Germany, not other european countries
-only_germany = len(sys.argv) > 1 and sys.argv[1] == "germany"
-no_germany = len(sys.argv) > 1 and sys.argv[1] == "nogermany"
-color = {"Production": "blue",  # color codes for different types of instances
-         # color supported in dynamic map are listed here https://github.com/pointhi/leaflet-color-markers
-         "Trial": "green",
-         "Contacted": "grey"}
-ordered_stages = ["Contacted", "Trial", "Production"]
-static_map_patch_size = 300
-static_number_fontsize = 12
-dynamic_map_start_zoom = 6
-dynamic_map_max_zoom = 9
-dynamic_map_padding = 0.3  # works in tandem with the start zoom setting
-overlay_icon = "https://raw.githubusercontent.com/harivyasi/ELNmap/main/data/favicon.ico"
-legend_header = "<a href='https://chemotion.net/'>Chemotion</a>"
-if only_germany:
-    legend_location = (0.7, 0.4)
-    color_based_on = "NUTS_NAME"
-    map_filename = "germany.svg"
-elif no_germany:
-    legend_location = (0.8, 0.4)
-    color_based_on = "CNTR_CODE"
-    map_filename = "restofeur.svg"
-else:
-    legend_location = (0.8, 0.4)
-    color_based_on = "CNTR_CODE"
-    map_filename = "europe.svg"
+matplotlib.use("svg")
+import matplotlib.pyplot as plt  # noqa: E402  (backend must be chosen first)
 
-# access font and JSON data
-data_dir = Path("data")
-font_file = data_dir / "OpenSans-Bold.ttf"
-# NUTS level 1 is 'states' or 'group of states' or something similar
-# NUTS level 3 is (usually) city-level boundary
-geojsons = {"eur_country":  data_dir / "NUTS_RG_01M_2021_4326_LEVL_1.geojson",
-            "eur_location": data_dir / "NUTS_RG_01M_2021_4326_LEVL_3.geojson",
-            "int_location": data_dir / "ne_10m_populated_places_simple.geojson"}
+# --- settings that may be changed ---------------------------------------------
+# stage -> (color, marker on the static maps), in the order used by the legend
+STAGES = {
+    "Production": ("#1f66c1", "o"),
+    "Trial": ("#d9500f", "D"),
+    "Contacted": ("#00856b", "s"),
+}
+HIDDEN_STAGES = {"Contacted"}  # kept in the list, but not shown on any map
+LAND_COLOR = "#d5dae1"  # countries / states with at least one entry
+OTHER_LAND_COLOR = "#eceff2"  # everything else
+# The static maps are drawn at the size at which they are used on slides and
+# posters, about half a postcard. Font and marker sizes, in points, are therefore
+# the ones that the reader gets to see.
+FONT_SIZE = 7.5
+STATIC_MAPS = {
+    # width: in mm; marker: diameter for one installation, the area grows with the
+    # number; number: font size of the number on the marker; gap: between markers,
+    # in points, negative to let them overlap; detail: of the borders, in metres;
+    # margin: additional space on the left for the legend, relative to the map
+    "europe": {"width": 105, "marker": 4.6, "number": 5.5, "gap": -0.8,
+               "detail": 4000, "margin": 0},
+    "nogermany": {"width": 105, "marker": 6.5, "number": 6.5, "gap": 0.5,
+                  "detail": 4000, "margin": 0},
+    "germany": {"width": 74, "marker": 6.5, "number": 6.5, "gap": 0.5,
+                "detail": 1200, "margin": 0.1},
+}
+NOT_ON_STATIC_MAPS = {"TR"}  # would stretch the maps; part of the dynamic map
+PADDING = 90_000  # static maps: space around the outermost markers, in metres
+FAN_OUT = 0.3  # distance, in degrees, between entries placed at the same spot
 
-# read all locations to be plotted
-locations = pd.read_json(data_dir / "plotted_locations.json")
-locations['longitude'] = [0.0]*len(locations)
-locations['latitude'] = [0.0]*len(locations)
+# --- files --------------------------------------------------------------------
+ROOT = Path(__file__).resolve().parent
+DATA = ROOT / "data"
+TEMPLATES = ROOT / "templates"
+FONT = DATA / "OpenSans-Bold.ttf"
+COUNTRIES = DATA / "NUTS_RG_01M_2021_4326_LEVL_0.geojson"
+STATES = DATA / "NUTS_RG_01M_2021_4326_LEVL_1.geojson"
+REGIONS = DATA / "NUTS_RG_01M_2021_4326_LEVL_3.geojson"
+CITIES = DATA / "ne_10m_populated_places_simple.geojson"
 
-# prepare europe map
-# read country boundaries, specify the format, limit to countries that are included
-eur_country = gpd.read_file(geojsons["eur_country"])
-if only_germany:
-    eur_country_list = ["DE"]
-    eur_country = eur_country[eur_country.CNTR_CODE.isin(eur_country_list)]
-else:
-    eur_country_list = locations["country_code"].unique().tolist()
-    try:
-        # limit geographical boundary for conciseness
-        eur_country_list.remove("TR")
-    except ValueError:
-        pass
-    eur_country = eur_country[eur_country.CNTR_CODE.isin(
-        eur_country_list)]
-    eur_country_list = list(eur_country.CNTR_CODE.unique().tolist())
-if no_germany:
-    eur_country.drop(
-        eur_country[eur_country.CNTR_CODE.isin(["DE"])].index, inplace=True)
-    try:
-        eur_country_list.remove("DE")
-    except ValueError:
-        pass
-if not len(eur_country_list):
-    print("WARNING: No European country to be plotted.")
+LONLAT = "EPSG:4326"
+EUROPE = "EPSG:3035"  # equal-area projection for Europe, in metres
+# NUTS uses UK and EL where ISO (and hence Natural Earth) uses GB and GR
+ISO_TO_NUTS = {"GB": "UK", "GR": "EL"}
+KEYS = {"common_name", "id_name", "stage", "num_users", "country_code"}
 
-# modifications to eur map, if any
-# keep only mainland parts for conciseness
-eur_country_drop_parts = {"FR": ["FRY", "FRM"], "ES": ["ES7"], "IT": ["ITG"]}
-for v in eur_country_drop_parts.values():
-    eur_country.drop(
-        eur_country[eur_country.NUTS_ID.isin(v)].index, inplace=True)
 
-# read location boundaries, specify the format, reduce location representation to their centroid point
-eur_location = gpd.read_file(geojsons["eur_location"])
-# reduce size by limiting to included cities, then find centroid
-eur_location = eur_location[eur_location.NUTS_NAME.isin(locations.id_name)]
-crs = eur_location.crs
-eur_location = eur_location.to_crs('+proj=cea')
-eur_location['geometry'] = eur_location.centroid
-eur_location = eur_location.to_crs(crs)
+def nuts_code(code):
+    return ISO_TO_NUTS.get(code, code)
 
-# read international cities
-int_location = gpd.read_file(geojsons["int_location"]).to_crs(crs)
 
-for idx, row in locations.iterrows():
-    # try and get location from the european city list
-    geometry = eur_location[eur_location.NUTS_NAME == row.id_name].geometry
-    if geometry.empty:  # if not then check international cities list
-        geometry = int_location[int_location.ls_name == row.id_name].geometry
-    if geometry.empty:  # if still not found then raise error
-        raise IndexError(
-            "Could not place the following location on map: "+row.common_name)
-    else:
-        locations.loc[locations.id_name == row.id_name,
-                      'latitude'] = geometry.x.values[0]
-        locations.loc[locations.id_name == row.id_name,
-                      'longitude'] = geometry.y.values[0]
+def read_locations():
+    """Read and check all entries, return those to be shown."""
+    entries = json.loads((DATA / "plotted_locations.json").read_text("utf-8"))
+    problems = []
+    for number, entry in enumerate(entries, 1):
+        name = entry.get("common_name", f"entry {number}")
+        if missing := KEYS - entry.keys():
+            problems.append(f"{name}: missing {', '.join(sorted(missing))}")
+            continue
+        if entry["stage"] not in STAGES:
+            problems.append(f"{name}: unknown stage {entry['stage']!r}")
+        if type(entry["num_users"]) is not int or entry["num_users"] < 1:
+            problems.append(f"{name}: num_users must be a whole number above 0")
+    if problems:
+        raise SystemExit("plotted_locations.json:\n  " + "\n  ".join(problems))
+    shown = [entry for entry in entries if entry["stage"] not in HIDDEN_STAGES]
+    if not shown:
+        raise SystemExit("plotted_locations.json: no entries to show")
+    return pd.DataFrame(shown)
 
-locations = gpd.GeoDataFrame(locations, geometry=gpd.points_from_xy(
-    locations.latitude, locations.longitude), crs=crs)
 
-#######################
-# Plot the static map #
-#######################
+def place(locations):
+    """Look up coordinates: NUTS level 3 regions first, then Natural Earth."""
+    regions = gpd.read_file(REGIONS)
+    regions = regions[regions.NUTS_NAME.isin(locations.id_name)].to_crs(EUROPE)
+    regions["geometry"] = regions.centroid
+    regions = regions.to_crs(LONLAT)
+    cities = gpd.read_file(CITIES).to_crs(LONLAT)
+    gazetteer = pd.concat([
+        pd.DataFrame({"name": regions.NUTS_NAME, "country": regions.CNTR_CODE,
+                      "lon": regions.geometry.x, "lat": regions.geometry.y}),
+        pd.DataFrame({"name": cities.ls_name, "country": cities.iso_a2.map(nuts_code),
+                      "lon": cities.geometry.x, "lat": cities.geometry.y}),
+    ], ignore_index=True)
 
-if not Path.is_file(font_file):
-    raise FileNotFoundError(
-        "Failed to find the font file. Please make sure that you have it.")
+    placed, unknown = [], []
+    for entry in locations.itertuples():
+        named = gazetteer[gazetteer.name == entry.id_name]
+        if named.empty:
+            unknown.append(f"{entry.common_name} (id_name {entry.id_name!r})")
+            continue
+        code = nuts_code(entry.country_code)
+        match = named[named.country == code]
+        if match.empty:
+            match = named
+            print(f"WARNING: {entry.common_name}: no {entry.id_name!r} in country "
+                  f"{entry.country_code!r}, using the one in {named.iloc[0].country!r}")
+        placed.append(match.iloc[0][["country", "lon", "lat"]])
+    if unknown:
+        raise SystemExit("Could not place on the map:\n  " + "\n  ".join(unknown))
+    placed = pd.DataFrame(placed).set_index(locations.index)
+    locations = locations.join(placed.astype({"lon": float, "lat": float}))
 
-# change projection for static map
-eur_country = eur_country.to_crs("EPSG:3857")
-eur_locations = locations[locations.country_code.isin(
-    eur_country.CNTR_CODE)].to_crs("EPSG:3857")
+    # entries in the same region would hide each other: arrange them in a circle
+    for _, group in locations.groupby(["lon", "lat"]):
+        if len(group) == 1:
+            continue
+        print(f"WARNING: same position, drawn side by side: {', '.join(group.common_name)}")
+        for step, idx in enumerate(group.index):
+            angle = 2 * math.pi * step / len(group)
+            lat = group.lat[idx]
+            locations.loc[idx, "lat"] = lat + FAN_OUT / 2 * math.sin(angle)
+            locations.loc[idx, "lon"] += (
+                FAN_OUT / 2 * math.cos(angle) / math.cos(math.radians(lat)))
+    return locations
 
-# plot countries map
-fig, ax = plt.subplots(1, tight_layout=True,
-                       figsize=((12, 12) if only_germany else (20, 20)))
-ax = eur_country.plot(ax=ax, column=color_based_on,
-                      cmap='tab20', edgecolor='w')
-# plot the patches
-ax = eur_locations.plot(column="stage", cmap='magma', ax=ax, markersize=static_map_patch_size, zorder=2, legend=True, legend_kwds={
-                        'prop': {'size': 25}, 'frameon': False, 'framealpha': 0.2, 'handletextpad': 0.1, 'markerscale': 2, 'bbox_to_anchor': legend_location})
-# plot the number of users
-# for x, y, num_users in zip(eur_locations.geometry.x, eur_locations.geometry.y, eur_locations.num_users):
-#     ax.annotate(num_users, xy=(x, y), horizontalalignment='center',
-#                 verticalalignment='center', color='white', font=font_file, size=static_number_fontsize)
 
-plt.axis('off')
-plt.savefig(map_filename)
-if only_germany or no_germany:
-    exit()  # exit after producing the static map
+def spread(positions, radii, gap):
+    """Move markers apart until they are legible, but no further than needed."""
+    moved = positions.copy()
+    wanted = radii[:, None] + radii[None, :] + gap
+    for _ in range(500):
+        delta = moved[:, None] - moved[None, :]
+        distance = np.hypot(delta[..., 0], delta[..., 1])
+        np.fill_diagonal(distance, np.inf)
+        overlap = np.clip(wanted - distance, 0, None)
+        if overlap.max() < 0.05:
+            break
+        push = delta / np.maximum(distance, 1e-6)[..., None] * overlap[..., None]
+        moved += 0.25 * push.sum(axis=1)
+    return moved
 
-########################
-# Plot the dynamic map #
-########################
 
-keep = []
-used_stage = set(locations.stage)
-for stage in ordered_stages:
-    if stage in used_stage:
-        keep.append(stage)
-ordered_stages = keep
+def without_islets(geometry, smallest):
+    """Drop the parts of a country that would only be specks on the map."""
+    parts = [part for part in getattr(geometry, "geoms", [geometry])
+             if part.geom_type == "Polygon" and part.area >= smallest]
+    return MultiPolygon(parts)
 
-# limits of the dynamic
-map_limits = {"lon": {"max": locations.longitude.max() + dynamic_map_padding,
-                      "min": locations.longitude.min() - dynamic_map_padding},
-              "lat": {"max": locations.latitude.max() + dynamic_map_padding,
-                      "min": locations.latitude.min() - dynamic_map_padding}}
 
-# load templated text for the dynamic map
-html_text = (data_dir / "template.html").read_text()
+def draw_static(locations, filename, area):
+    """Draw one of the static maps; area is europe, germany or nogermany."""
+    style = STATIC_MAPS[area]
+    points = gpd.GeoDataFrame(
+        locations, geometry=gpd.points_from_xy(locations.lon, locations.lat),
+        crs=LONLAT).to_crs(EUROPE)
+    land = gpd.read_file(STATES if area == "germany" else COUNTRIES).to_crs(EUROPE)
+    if area == "germany":
+        land = land[land.CNTR_CODE == "DE"]
+        points = points[points.country == "DE"]
+    elif area == "nogermany":
+        points = points[points.country != "DE"]
+    points = points[points.country.isin(set(land.CNTR_CODE) - NOT_ON_STATIC_MAPS)]
+    # neighbours keep their shared borders when simplified as a coverage
+    land = land.assign(geometry=land.simplify_coverage(style["detail"]))
+    if area != "germany":
+        # crop, so that e.g. overseas territories do not blow up the map
+        west, south, east, north = points.total_bounds
+        land = gpd.clip(land, box(west - PADDING, south - PADDING,
+                                  east + PADDING, north + PADDING))
+    land = land.assign(geometry=[without_islets(g, 15 * style["detail"] ** 2)
+                                 for g in land.geometry])
+    land = land[~land.is_empty]
 
-# set the start and maximum zoom levels
-html_text = html_text.replace(
-    "$STARTZOOM$", "{}".format(dynamic_map_start_zoom))
-html_text = html_text.replace("$MAXZOOM$", "{}".format(dynamic_map_max_zoom))
-html_text = html_text.replace(
-    "$LATMIN$", "{}".format(map_limits["lat"]["min"]))
-html_text = html_text.replace(
-    "$LONMIN$", "{}".format(map_limits["lon"]["min"]))
-html_text = html_text.replace(
-    "$LATMAX$", "{}".format(map_limits["lat"]["max"]))
-html_text = html_text.replace(
-    "$LONMAX$", "{}".format(map_limits["lon"]["max"]))
+    west, south, east, north = land.total_bounds
+    west -= style["margin"] * (east - west)
+    width = style["width"] / 25.4  # inches
+    fig = plt.figure(figsize=(width, width * (north - south) / (east - west)))
+    ax = fig.add_axes((0, 0, 1, 1))
+    ax.set_axis_off()
+    left_out = land.CNTR_CODE.eq("DE") & (area == "nogermany")
+    colors = land.CNTR_CODE.isin(points.country).map({True: LAND_COLOR, False: OTHER_LAND_COLOR})
+    land[~left_out].plot(ax=ax, color=colors[~left_out], edgecolor="white", linewidth=0.6)
+    if left_out.any():  # outline only: neither sea nor a country without entries
+        land[left_out].plot(ax=ax, facecolor="white", edgecolor=LAND_COLOR, linewidth=0.8)
+        middle = land[left_out].geometry.iloc[0].representative_point()
+        ax.annotate("Germany\nnot shown", (middle.x, middle.y), ha="center", va="center",
+                    color="#666666", fontproperties=FontProperties(fname=FONT), fontsize=6.5)
+    ax.set_xlim(west, east)
+    ax.set_ylim(south, north)
 
-# set up all the location markers
-marker_text = ""
+    # large markers first, so that they do not cover the small ones
+    points = points.sort_values("num_users", ascending=False, kind="stable")
+    diameters = style["marker"] * np.sqrt(points.num_users.to_numpy())
+    metres_per_point = (east - west) / (width * 72)
+    positions = np.column_stack([points.geometry.x, points.geometry.y])
+    positions = metres_per_point * spread(
+        positions / metres_per_point, diameters / 2, style["gap"])
+    font = FontProperties(fname=FONT)
+    for point, diameter, (x, y) in zip(points.itertuples(), diameters, positions):
+        color, marker = STAGES[point.stage]
+        # same area for all shapes: matplotlib takes the side of D and s, squared
+        size = diameter ** 2 * (1 if marker == "o" else math.pi / 4)
+        ax.scatter(x, y, s=size, c=color, marker=marker, edgecolors="white",
+                   linewidths=0.5, zorder=3)
+        if point.num_users > 1:
+            ax.annotate(str(point.num_users), (x, y), ha="center", va="center_baseline",
+                        xytext=(0, 0.1 * style["number"]), textcoords="offset points",
+                        color="white", fontproperties=font, fontsize=style["number"],
+                        zorder=4)
 
-# first setup the icons
-for stage in ordered_stages:
-    marker_text += """\n    var icon_{} = L.icon(
-        {{iconUrl: '{}',
-            iconSize: [25, 25],
-            iconAnchor: [13, 41],
-            shadowUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-{}.png',
-            shadowSize: [25, 41],
-            shadowAnchor: [13, 40]}}  
-    );""".format(stage, overlay_icon, color[stage])
+    totals = points.groupby("stage").num_users.sum()
+    handles = [Line2D([], [], linestyle="", marker=marker, color=color, markeredgewidth=0,
+                      markersize=6.5 if marker == "o" else 5.6,
+                      label=f"{stage} ({totals[stage]})")
+               for stage, (color, marker) in STAGES.items() if stage in totals]
+    legend_font = font.copy()
+    legend_font.set_size(FONT_SIZE)
+    ax.legend(handles=handles, prop=legend_font, labelcolor="#222222", loc="upper left",
+              borderaxespad=0, borderpad=0.2, handletextpad=0.2, labelspacing=0.35,
+              frameon=False)
+    fig.savefig(ROOT / filename, metadata={"Date": None})
+    plt.close(fig)
 
-# create markers for all the locations and add them to the corresponding layer
-layers = {}
-for stage in ordered_stages:
-    layers[stage] = "\n    var {} = L.layerGroup([".format(stage)
 
-locations['inHTML'] = ["location"]*len(locations)
-for idx, location in locations.iterrows():
-    marker_text += "\n    var location{} = L.marker([{}, {}], {{icon: icon_{}}} )".format(
-        idx, location.longitude, location.latitude, location.stage)
-    plural = "s are" if location.num_users > 1 else " is"
-    marker_text += "\n    location{}.bindTooltip(`<div>{}: {} installation{} in {} stage.<div>`, {{\"sticky\": true}});".format(
-        idx, location.common_name, location.num_users, plural, location.stage)
-    locations.loc[idx, "inHTML"] += str(idx)
+def draw_interactive(locations, filename):
+    """Assemble the Leaflet map, a single file, from the parts in templates."""
+    entries = [{"name": e.common_name, "stage": e.stage, "count": e.num_users,
+                "country": e.country, "lat": round(e.lat, 4), "lon": round(e.lon, 4)}
+               for e in locations.itertuples()]
+    stages = {stage: {"color": color, "shape": marker}
+              for stage, (color, marker) in STAGES.items()
+              if stage not in HIDDEN_STAGES}
+    environment = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=True,
+                              undefined=StrictUndefined, keep_trailing_newline=True)
+    environment.policies["json.dumps_kwargs"] = {"ensure_ascii": False}
+    html = environment.get_template("map.html.j2").render(
+        # our own files, to be included as they are
+        css=Markup((TEMPLATES / "map.css").read_text("utf-8")),
+        js=Markup((TEMPLATES / "map.js").read_text("utf-8")),
+        data={"locations": entries, "stages": stages})
+    (ROOT / filename).write_text(html, encoding="utf-8")
 
-for stage in ordered_stages:
-    layers[stage] += ",".join(locations[locations.stage ==
-                              stage].inHTML.tolist())+"]).addTo(map)"
 
-for stage in ordered_stages:
-    marker_text += layers[stage]
+MAPS = {
+    "europe": "europe.svg",
+    "germany": "germany.svg",
+    "nogermany": "restofeur.svg",
+    "interactive": "map.html",
+}
 
-html_text = html_text.replace("// $MARKERS-GO-HERE$", marker_text)
 
-# add layer control
-# start
-layercontrol_text = "\n    var overlays = {"
-# include markers
-for stage in ordered_stages:
-    layercontrol_text += "\n        \"{} usage\": {},".format(
-        stage, stage)
-# end
-layercontrol_text += "\n    };"
+def main():
+    parser = argparse.ArgumentParser(description="Draw maps of Chemotion ELN instances.")
+    parser.add_argument("maps", nargs="*", metavar="map",
+                        help=f"one or more of: {', '.join(MAPS)} (default: all)")
+    chosen = parser.parse_args().maps or list(MAPS)
+    if wrong := set(chosen) - MAPS.keys():
+        parser.error(f"unknown map: {', '.join(sorted(wrong))}")
 
-legend_html = "<b>{}</b><br>".format(legend_header)
-for stage in ordered_stages:
-    legend_html += "\n        <img src='https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-{}.png' width=12>  {}<br>".format(
-        color[stage], stage)
+    plt.rcParams["svg.hashsalt"] = "elnmap"  # same input, same file
+    locations = place(read_locations())
+    for name in chosen:
+        if name == "interactive":
+            draw_interactive(locations, MAPS[name])
+        else:
+            draw_static(locations, MAPS[name], name)
+        print(f"wrote {MAPS[name]}")
 
-html_text = html_text.replace("$LEGEND_HTML$", legend_html)
-html_text = html_text.replace("// $LAYERCONTROL-GO-HERE$", layercontrol_text)
 
-# write out the final file
-Path('map.html').write_text(html_text, encoding="UTF-8")
+if __name__ == "__main__":
+    main()

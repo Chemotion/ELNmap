@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Chemotion ELN around the world</title>
+    <meta name="description" content="Map of the places where the Chemotion electronic lab notebook is in production or on trial.">
+    <link rel="icon" href="https://raw.githubusercontent.com/Chemotion/ELNmap/main/data/favicon.ico">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <style>
+{{ css }}
+    </style>
+</head>
+
+<body>
+    <div id="map"><noscript>This map needs JavaScript.</noscript></div>
+    <script type="application/json" id="map-data">{{ data | tojson }}</script>
+    <script>
+{{ js }}
+    </script>
+</body>
+
+</html>
